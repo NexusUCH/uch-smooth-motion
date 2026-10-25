@@ -1,4 +1,4 @@
-# UCH Smooth Motion 1.0.0
+# UCH Smooth Motion 1.1.0
 
 Smooth camera, player and arrow motion for Ultimate Chicken Horse on high refresh rate screens. Requires **BepInEx 5**; Harmony is already included with BepInEx. Render-only: gameplay is unchanged.
 
@@ -7,7 +7,7 @@ Ultimate Chicken Horse moves the camera, the players and the arrows only in its 
 ## Install
 
 1. Close UCH.
-2. Download `UCH-Smooth-Motion-1.0.0.zip` from [Releases](../../releases) and unzip it.
+2. Download `UCH-Smooth-Motion-1.1.0.zip` from [Releases](../../releases) and unzip it.
 3. Put the `UCH Smooth Motion` folder into `BepInEx/plugins/`.
 4. Start UCH and press **F11**. Smoothing starts **off**; switch it on in the menu.
 
@@ -32,6 +32,8 @@ Delete the folder to uninstall. Config: `BepInEx/config/com.nexus.uch.smoothmoti
 ## Menu and config
 
 Press **F11** in game. Every switch applies immediately (no restart) and is saved to the config. The menu also shows how many times per second the picture of the camera and your player actually moves, and the mod's cost per frame.
+
+**Known issue:** clicks on the menu also reach the game behind it (for example a main-menu button, or placing a held piece in the build phase). Change settings in the treehouse or during a round, not while placing pieces.
 
 | Section / key | Default | What it does |
 |---|---|---|
@@ -68,6 +70,11 @@ Pass `-GamePath "D:\Games\Ultimate Chicken Horse"` if the game is not in the def
 - `Source/Snaps.cs`: read-only hooks that mark teleports so they are never drawn in between.
 - `Source/Menu.cs`: the F11 window.
 - `package/`: `manifest.json` and the README that ship inside the plugin folder.
+
+## Changes
+
+- **1.1.0:** new menu look (dark panel, on/off switches, sharp text at any resolution, steadier FPS readout, window stays on screen). Smoothing itself is unchanged.
+- **1.0.0:** first release.
 
 ## Credits
 

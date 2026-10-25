@@ -16,7 +16,7 @@ namespace UCHSmoothMotion
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.nexus.uch.smoothmotion";
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         private const string KnownGameMvid = "8091acb1-d32d-4b39-87f0-c4fc4dfe5934";
 
         internal static ManualLogSource Log;

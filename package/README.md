@@ -1,4 +1,4 @@
-# UCH Smooth Motion 1.0.0
+# UCH Smooth Motion 1.1.0
 
 Ultimate Chicken Horse moves the camera, the players and the arrows only in its physics steps, 60 times per second.
 On a 144/240 Hz screen the game therefore shows the same picture several frames in a row, so motion looks like 60 FPS
@@ -18,6 +18,9 @@ rendered frame, so the motion is as smooth as your frame rate.
 Press **F11** in game (change the key in the config). Switch smoothing on/off live, choose the camera, players and
 arrows separately, and see how many times per second the picture of the camera/player actually moves.
 It starts **off**; turn it on in the menu.
+
+**Known issue:** clicks on the menu also reach the game behind it (for example a main-menu button, or placing a held
+piece in the build phase). Change settings in the treehouse or during a round, not while placing pieces.
 
 ## What is smoothed
 - Camera (paused while a mouse-driven cursor is on screen, so the cursor never trails the mouse; can be changed).
