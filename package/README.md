@@ -1,39 +1,40 @@
-# UCH Smooth Motion 1.1.0
+# UCH Smooth Motion 1.4.3
 
-Ultimate Chicken Horse moves the camera, the players and the arrows only in its physics steps, 60 times per second.
-On a 144/240 Hz screen the game therefore shows the same picture several frames in a row, so motion looks like 60 FPS
-no matter how high your FPS is. This mod draws those objects between their last two physics positions on every
-rendered frame, so the motion is as smooth as your frame rate.
+Smooth camera, player and arrow motion for Ultimate Chicken Horse on high refresh rate screens. For **BepInEx 5** without the Barnyard client.
 
-- **Gameplay is unchanged.** Positions are moved only for drawing, right before the frame is rendered, and put back
-  right after. No game script, hitbox or physics step ever sees a changed value. Nothing with a hitbox is moved.
-- **Cost (measured on a very full map):** about 15 µs per frame for camera, players and arrows. Moving blocks are
-  optional (experimental): about 0.25 ms per frame with ~660 moving parts.
-- **Measured effect at ~250 FPS:** the camera picture moved 60 times per second without the mod and 226-261 times
-  per second with it.
-- **Trade-off:** what you see is up to one physics step (16.7 ms, about 8 ms on average) behind the true position.
-  On a 60 Hz screen there is no benefit, so leave it off there.
+Vanilla moves the camera, the players and the arrows only in its physics steps, 60 times per second. On a 144 or 240 Hz screen it therefore shows the same picture several frames in a row. This mod draws those objects between their last two physics positions on every frame.
+
+- **Gameplay stays vanilla.** Positions are moved only for drawing, right before the frame is drawn, and put back right after. Nothing with a hitbox is moved.
+- **Cost (measured on a very full level):** about 15 µs per frame for camera, players and arrows. Moving blocks: about 0.25 ms per frame with ~660 moving parts.
+- **Trade-off:** what you see is up to one physics step (about 17 ms) behind the true position. On a 60 Hz screen there is nothing to gain, so switch it off there.
+
+## Install
+
+Put the `UCH Smooth Motion` folder into `BepInEx/plugins/`. Smoothing is **on**. Delete the folder to uninstall.
+
+**Updating from 1.1.0:** your saved settings are kept. 1.1.0 saved smoothing as off unless you switched it on, so if it is still off after the update, press **F11** and switch it on once.
 
 ## Menu
-Press **F11** in game (change the key in the config). Switch smoothing on/off live, choose the camera, players and
-arrows separately, and see how many times per second the picture of the camera/player actually moves.
-It starts **off**; turn it on in the menu.
 
-**Known issue:** clicks on the menu also reach the game behind it (for example a main-menu button, or placing a held
-piece in the build phase). Change settings in the treehouse or during a round, not while placing pieces.
+Press **F11** in game (the key can be changed in the config). Every switch applies at once and is saved. The menu also shows how many times per second the picture of the camera and your player actually moves, and the mod's cost per frame.
 
-## What is smoothed
-- Camera (paused while a mouse-driven cursor is on screen, so the cursor never trails the mouse; can be changed).
-- Players: local, online and replay ghosts. Dead bodies stay as they are.
-- Arrows and paper airplanes (tennis balls cannot be smoothed safely).
-- Moving blocks, rotators and Ferris wheels: **experimental, off by default** (switch on in the menu). Only while
-  visible and only in the play phase; held pieces in the build phase are never smoothed.
+A left click on the menu stays in the menu: the game behind it does not get it. Right clicks and the mouse wheel still reach the game.
 
-Teleports (respawn, screen wrap, teleporters, cannons) jump instantly; they are never drawn in between.
+| Setting | Default | What it does |
+|---|---|---|
+| Smooth motion (`Enabled`) | On | The whole mod on or off. |
+| Camera | On | Smooths the camera. |
+| Players | On | Smooths players: local, online and replay ghosts. |
+| Arrows | On | Smooths arrows and other flying projectiles. |
+| Moving blocks (experimental) | Off | Smooths moving and rotating blocks and Ferris wheels while visible, in the play phase only. |
+| Camera while a cursor is shown | Off | Keeps smoothing the camera while a mouse cursor is on screen. The cursor can trail the pointer by a few pixels. |
+| Snap on jump | Off | Draws your own player at its true position in the step where it jumps, so the jump shows at once. |
+| `MenuKey` (config only) | F11 | Opens and closes the menu. |
 
-## Install / uninstall
-BepInEx 5 required. Drop the `UCH Smooth Motion` folder into `BepInEx/plugins/`. Delete the folder to uninstall.
-Config: `BepInEx/config/com.nexus.uch.smoothmotion.cfg`.
+Config file: `BepInEx/config/com.nexus.uch.smoothmotion.cfg`.
+
+After a game update the mod stays off until it is updated for the new version.
 
 ## Credits
-nexus.
+
+nexus. MIT License. Source: https://github.com/NexusUCH/uch-smooth-motion

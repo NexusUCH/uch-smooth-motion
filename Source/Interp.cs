@@ -12,6 +12,8 @@ namespace UCHSmoothMotion
     //   Restore  - right after rendering: put back the exact saved local values (before end-of-frame coroutines).
     //   Safety   - first thing every frame: restore anything still applied (e.g. after an exception).
     // Nothing that owns an active Collider2D/Rigidbody2D is ever written, so physics never sees a change.
+    // The four systems stay in the player loop while smoothing is off;
+    // they return at once then, and turning off puts every written pose back first.
     internal static class Interp
     {
         private struct SmoothSafety { }
@@ -37,16 +39,17 @@ namespace UCHSmoothMotion
             internal Vector3 PrevPos, CurrPos;
             internal Quaternion PrevRot, CurrRot;
             internal int Valid, LastStep;
+            internal int SnapFrame = -1;
             internal bool Invalidate;
         }
 
-        private static readonly PlayerLoopSystem.UpdateFunction safetyFn = RestoreAll, captureFn = Capture, applyFn = Apply, restoreFn = RestoreAll;
+        private static readonly PlayerLoopSystem.UpdateFunction safetyFn = RestoreAll, captureFn = Capture, applyFn = Apply, restoreFn = TimedRestore;
         private static readonly Dictionary<Character, Track> chars = new Dictionary<Character, Track>();
         private static readonly Dictionary<Projectile, Track> shots = new Dictionary<Projectile, Track>();
         private static readonly List<Visual> applied = new List<Visual>(64);
         private static readonly List<Collider2D> scratchColliders = new List<Collider2D>(16);
         private static readonly List<Rigidbody2D> scratchBodies = new List<Rigidbody2D>(4);
-        internal static readonly Dictionary<Cursor, Renderer[]> Cursors = new Dictionary<Cursor, Renderer[]>();
+        private static readonly Dictionary<Cursor, Renderer[]> cursorRenderers = new Dictionary<Cursor, Renderer[]>();
         private static readonly System.Reflection.FieldInfo followingMouse = AccessTools.Field(typeof(Cursor), "followingMouse");
 
         // Camera (direct visual: its own localPosition + field of view).
@@ -66,13 +69,14 @@ namespace UCHSmoothMotion
         private static int step;
         private static bool anyApplied;
         internal static int LastApplyFrame = -1;
-        internal static bool Diagnostics;
 
         // Counters shown in the menu (invariants should stay 0 except skips).
         internal static long ForeignWrites, GuardSkips, MovedSkips, Failures;
         internal static float CamUpdatesPerSec, CharUpdatesPerSec, CostMicrosPerFrame;
-        private static long costTicks;
-        private static int frames, camChanges, charChanges;
+        // Split of the cost (for tuning moving blocks): blocks per physics step / per frame, restore per frame.
+        internal static float BlockCaptureMicrosPerStep, BlockApplyMicrosPerFrame, BlockRestoreMicrosPerFrame, RestoreMicrosPerFrame;
+        private static long costTicks, blockCaptureTicks, blockApplyTicks, blockRestoreTicks, restoreTicks;
+        private static int frames, camChanges, charChanges, windowStartStep;
         private static float windowStart;
         private static Vector3 lastCamRendered, lastCharRendered;
 
@@ -125,7 +129,7 @@ namespace UCHSmoothMotion
         {
             RestoreAll();
             Blocks.Clear();
-            chars.Clear(); shots.Clear();
+            chars.Clear(); shots.Clear(); cursorRenderers.Clear();
             cam = null; camT = null; camValid = 0; mirrors = null;
         }
 
@@ -136,13 +140,24 @@ namespace UCHSmoothMotion
             Failures++;
             Plugin.Log.LogWarning("Smooth Motion turned itself off after " + e.GetType().Name + ": " + e.Message);
             try { RestoreAll(); } catch (Exception) { }
-            Plugin.Enabled.Value = false;
+            Plugin.TurnOffSmoothing();
         }
 
         internal static void InvalidateCharacter(Character c)
         {
             Track t;
             if (c != null && chars.TryGetValue(c, out t) && t != null) t.Invalidate = true;
+        }
+
+        internal static void SnapCharacter(Character c)
+        {
+            Track t;
+            if (c != null && chars.TryGetValue(c, out t) && t != null)
+            {
+                t.Invalidate = true;
+                // Keep the response visible if a catch-up frame captures several physics ticks before rendering.
+                t.SnapFrame = Time.frameCount;
+            }
         }
 
         internal static void InvalidateProjectile(Projectile p)
@@ -185,7 +200,12 @@ namespace UCHSmoothMotion
                         if (t != null) Sample(t, p.isActiveAndEnabled);
                     }
                 }
-                if (Plugin.MovingBlocks.Value) Blocks.Capture(step);
+                if (Plugin.MovingBlocks.Value)
+                {
+                    long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    Blocks.Capture(step);
+                    blockCaptureTicks += System.Diagnostics.Stopwatch.GetTimestamp() - b0;
+                }
             }
             catch (Exception e) { Fail(e); }
             costTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
@@ -284,36 +304,37 @@ namespace UCHSmoothMotion
         private static void Apply()
         {
             LastApplyFrame = Time.frameCount;
-            bool on = Plugin.Enabled.Value;
-            if (!on && !Diagnostics) return;
+            if (!Plugin.Enabled.Value) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 if (anyApplied) RestoreAll();
-                if (on)
+                float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+                if (Plugin.Camera.Value) ApplyCamera(a);
+                if (Plugin.Characters.Value)
                 {
-                    float a = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
-                    if (Plugin.Camera.Value) ApplyCamera(a);
-                    if (Plugin.Characters.Value)
-                    {
-                        List<Character> all = Character.AllCharacters;
-                        if (all != null)
-                            for (int i = 0; i < all.Count; i++)
-                            {
-                                Track t;
-                                if (all[i] != null && chars.TryGetValue(all[i], out t)) ApplyTrack(t, a);
-                            }
-                    }
-                    if (Plugin.Projectiles.Value)
-                    {
-                        List<Projectile> all = Projectile.AllProjectiles;
+                    List<Character> all = Character.AllCharacters;
+                    if (all != null)
                         for (int i = 0; i < all.Count; i++)
                         {
                             Track t;
-                            if (all[i] != null && shots.TryGetValue(all[i], out t)) ApplyTrack(t, a);
+                            if (all[i] != null && chars.TryGetValue(all[i], out t)) ApplyTrack(t, a);
                         }
+                }
+                if (Plugin.Projectiles.Value)
+                {
+                    List<Projectile> all = Projectile.AllProjectiles;
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        Track t;
+                        if (all[i] != null && shots.TryGetValue(all[i], out t)) ApplyTrack(t, a);
                     }
-                    if (Plugin.MovingBlocks.Value) Blocks.Apply(a, step);
+                }
+                if (Plugin.MovingBlocks.Value)
+                {
+                    long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    Blocks.Apply(a, step);
+                    blockApplyTicks += System.Diagnostics.Stopwatch.GetTimestamp() - b0;
                 }
                 Measure();
             }
@@ -323,7 +344,7 @@ namespace UCHSmoothMotion
 
         private static void ApplyTrack(Track t, float a)
         {
-            if (t == null || t.Valid < 2 || t.LastStep != step || t.Anchor == null) return;
+            if (t == null || t.Valid < 2 || t.LastStep != step || t.Anchor == null || t.SnapFrame == Time.frameCount) return;
             // Moved outside the physics step since the capture (screen wrap, black hole...): draw the true pose.
             if (t.Anchor.position != t.CurrPos || (t.Rotates && t.Anchor.rotation != t.CurrRot)) { t.Invalidate = true; MovedSkips++; return; }
             if (t.PrevPos == t.CurrPos && (!t.Rotates || t.PrevRot == t.CurrRot)) return;
@@ -391,15 +412,16 @@ namespace UCHSmoothMotion
         private static readonly List<Cursor> cursorKeys = new List<Cursor>(8);
         private static bool MouseCursorActive()
         {
+            // Snaps keeps the list of the game's cursors (no scene search, no allocation).
             cursorKeys.Clear();
-            foreach (KeyValuePair<Cursor, Renderer[]> kv in Cursors) cursorKeys.Add(kv.Key);
+            cursorKeys.AddRange(Snaps.Cursors);
             for (int i = 0; i < cursorKeys.Count; i++)
             {
                 Cursor c = cursorKeys[i];
                 if (c == null || !c.isActiveAndEnabled) continue;
                 if (followingMouse != null && !(bool)followingMouse.GetValue(c)) continue;
-                Renderer[] renderers = Cursors[c];
-                if (renderers == null) { renderers = c.GetComponentsInChildren<Renderer>(true); Cursors[c] = renderers; }
+                Renderer[] renderers;
+                if (!cursorRenderers.TryGetValue(c, out renderers)) { renderers = c.GetComponentsInChildren<Renderer>(true); cursorRenderers[c] = renderers; }
                 for (int j = 0; j < renderers.Length; j++)
                     if (renderers[j] != null && renderers[j].enabled && renderers[j].isVisible) return true;
             }
@@ -409,11 +431,23 @@ namespace UCHSmoothMotion
         // ---------------------------------------------------------------- restore (right after rendering, and frame start)
         internal static void MarkApplied() { anyApplied = true; }
 
+        // The restore right after rendering, timed into the mod cost.
+        private static void TimedRestore()
+        {
+            if (!anyApplied) return;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            RestoreAll();
+            long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            costTicks += dt; restoreTicks += dt;
+        }
+
         internal static void RestoreAll()
         {
             if (!anyApplied) return;
             anyApplied = false;
+            long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Blocks.Restore();
+            blockRestoreTicks += System.Diagnostics.Stopwatch.GetTimestamp() - b0;
             for (int i = applied.Count - 1; i >= 0; i--)
             {
                 Visual v = applied[i];
@@ -474,15 +508,25 @@ namespace UCHSmoothMotion
             {
                 float span = now - windowStart;
                 CamUpdatesPerSec = camChanges / span; CharUpdatesPerSec = charChanges / span;
-                CostMicrosPerFrame = frames == 0 ? 0f : (float)(costTicks * 1000000.0 / System.Diagnostics.Stopwatch.Frequency / frames);
+                double us = 1000000.0 / System.Diagnostics.Stopwatch.Frequency;
+                int steps = step - windowStartStep;
+                CostMicrosPerFrame = frames == 0 ? 0f : (float)(costTicks * us / frames);
+                RestoreMicrosPerFrame = frames == 0 ? 0f : (float)(restoreTicks * us / frames);
+                BlockApplyMicrosPerFrame = frames == 0 ? 0f : (float)(blockApplyTicks * us / frames);
+                BlockRestoreMicrosPerFrame = frames == 0 ? 0f : (float)(blockRestoreTicks * us / frames);
+                BlockCaptureMicrosPerStep = steps <= 0 ? 0f : (float)(blockCaptureTicks * us / steps);
                 camChanges = 0; charChanges = 0; frames = 0; costTicks = 0; windowStart = now;
+                restoreTicks = 0; blockApplyTicks = 0; blockRestoreTicks = 0; blockCaptureTicks = 0; windowStartStep = step;
             }
         }
 
         internal static string Status()
         {
             return "camUpdates/s=" + CamUpdatesPerSec.ToString("0") + " charUpdates/s=" + CharUpdatesPerSec.ToString("0") + " cost=" + CostMicrosPerFrame.ToString("0.0") +
-                "us/frame chars=" + chars.Count + " shots=" + shots.Count + " blocks=" + Blocks.Tracked + " movingBlocks=" + Blocks.Moving + " foreign=" + ForeignWrites + " guardSkips=" + GuardSkips + " movedSkips=" + MovedSkips + " failures=" + Failures;
+                "us/frame chars=" + chars.Count + " shots=" + shots.Count + " blocks=" + Blocks.Tracked + " movingBlocks=" + Blocks.Moving + " foreign=" + ForeignWrites + " guardSkips=" + GuardSkips + " movedSkips=" + MovedSkips + " failures=" + Failures +
+                " | restore=" + RestoreMicrosPerFrame.ToString("0.0") + "us/frame blockCapture=" + BlockCaptureMicrosPerStep.ToString("0.0") + "us/step blockApply=" +
+                BlockApplyMicrosPerFrame.ToString("0.0") + "us/frame blockRestore=" + BlockRestoreMicrosPerFrame.ToString("0.0") + "us/frame blocksDropped=" + Blocks.Dropped +
+                " | " + Responsive.Status();
         }
     }
 }

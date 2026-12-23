@@ -1,9 +1,9 @@
 {
   "id": "com.nexus.uch.smoothmotion",
   "name": "UCH Smooth Motion",
-  "version": "1.1.0",
-  "revision": 2,
+  "version": "1.4.3",
+  "revision": 5,
   "author": "nexus",
-  "description": "Draws the camera, players and arrows between physics steps so high frame rates actually look smooth. Render-only; gameplay unchanged. Menu: F11.",
+  "description": "Draws the camera, players and arrows between physics steps so high frame rates actually look smooth. Changes only the picture; gameplay stays vanilla. On by default. Menu: F11.",
   "dependencies": {}
 }

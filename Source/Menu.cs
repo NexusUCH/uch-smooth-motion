@@ -1,4 +1,3 @@
-using BepInEx.Configuration;
 using UnityEngine;
 
 namespace UCHSmoothMotion
@@ -15,6 +14,15 @@ namespace UCHSmoothMotion
             BadgeColor = new Color(0.98f, 0.70f, 0.35f), ErrorColor = new Color(1f, 0.55f, 0.45f), LineColor = new Color(1f, 1f, 1f, 0.08f);
 
         private Rect window = new Rect(40f, 110f, Width, 10f);
+        private static Rect area;            // the window's place on screen while it is open
+        internal static bool Open;
+
+        internal static bool PointerOver()
+        {
+            Vector3 p = Input.mousePosition;
+            return area.Contains(new Vector2(p.x, Screen.height - p.y));
+        }
+
         private bool cursorVisible;
         private CursorLockMode cursorLock;
         private int fpsFrames;
@@ -26,7 +34,7 @@ namespace UCHSmoothMotion
 
         private void OnEnable()
         {
-            Interp.Diagnostics = true;
+            Open = true;
             cursorVisible = UnityEngine.Cursor.visible; cursorLock = UnityEngine.Cursor.lockState;
             UnityEngine.Cursor.visible = true; UnityEngine.Cursor.lockState = CursorLockMode.None;
             fpsFrames = 0; fpsStart = Time.unscaledTime;
@@ -34,7 +42,7 @@ namespace UCHSmoothMotion
 
         private void OnDisable()
         {
-            Interp.Diagnostics = false;
+            Open = false;
             UnityEngine.Cursor.visible = cursorVisible; UnityEngine.Cursor.lockState = cursorLock;
         }
 
@@ -53,6 +61,7 @@ namespace UCHSmoothMotion
             window = GUILayout.Window(0x5AFE, window, Draw, GUIContent.none, windowStyle, GUILayout.Width(Width * k));
             window.x = Mathf.Clamp(window.x, 0f, Mathf.Max(0f, Screen.width - window.width));
             window.y = Mathf.Clamp(window.y, 0f, Mathf.Max(0f, Screen.height - window.height));
+            area = window;
         }
 
         private void Draw(int id)
@@ -74,6 +83,8 @@ namespace UCHSmoothMotion
             Switch(Plugin.Projectiles, "Arrows", null, on, false);
             Switch(Plugin.MovingBlocks, "Moving blocks", "EXPERIMENTAL", on, false);
             Switch(Plugin.CameraWhileMouseCursor, "Camera while a cursor is shown", null, on && Plugin.Camera.Value, false);
+            Switch(Plugin.SnapOnJump, "Snap on jump", "NEW", on && Plugin.Characters.Value, false);
+            Note("Your player shows a jump the moment it starts.", hint);
             Divider();
             Stat("Camera updates", Interp.CamUpdatesPerSec.ToString("0") + " / s");
             Stat("Player updates", Interp.CharUpdatesPerSec.ToString("0") + " / s");
@@ -82,16 +93,16 @@ namespace UCHSmoothMotion
             Note("When moving: near your FPS = smooth, 60 = off.", hint);
             if (Interp.Failures > 0) Note("Turned off after an error (see BepInEx log).", error);
             GUILayout.Space(6f * k);
-            GUILayout.Label(Plugin.MenuKey.Value + " to close  ·  drag the title to move", footer);
+            GUILayout.Label(Options.MenuKey.Value + " to close  ·  drag the title to move", footer);
             GUI.DragWindow(new Rect(0f, 0f, window.width, bar.yMax));
         }
 
         // One clickable row: label on the left, switch on the right; the whole row toggles.
-        private static void Switch(ConfigEntry<bool> entry, string text, string tag, bool active, bool big)
+        private static void Switch(Plugin.Flag flag, string text, string tag, bool active, bool big)
         {
             float h = (big ? 36f : 30f) * k;
             Rect r = GUILayoutUtility.GetRect(10f, h, GUILayout.ExpandWidth(true));
-            bool value = entry.Value;
+            bool value = flag.Value;
             if (Event.current.type == EventType.Repaint)
             {
                 if (active && r.Contains(Event.current.mousePosition)) hoverStyle.Draw(r, false, false, false, false);
@@ -105,7 +116,7 @@ namespace UCHSmoothMotion
                 DrawSwitch(new Rect(r.xMax - 48f * k, r.y + (h - 22f * k) * 0.5f, 38f * k, 22f * k), value);
                 GUI.color = old;
             }
-            if (active && GUI.Button(r, GUIContent.none, GUIStyle.none)) entry.Value = !value;
+            if (active && GUI.Button(r, GUIContent.none, GUIStyle.none)) flag.Entry.Value = !value;
         }
 
         private static void DrawSwitch(Rect r, bool on)
