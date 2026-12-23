@@ -4,6 +4,15 @@ Smooth camera, player and arrow motion for Ultimate Chicken Horse on high refres
 
 Ultimate Chicken Horse moves the camera, the players and the arrows only in its physics steps, 60 times per second. On a 144/240 Hz screen the game therefore shows the same picture several frames in a row, so motion looks like 60 FPS no matter how high your FPS is. This mod draws those objects between their last two physics positions on every rendered frame, so the motion is as smooth as your frame rate.
 
+## Which version do I need?
+
+| Your setup | Version | Where |
+|---|---|---|
+| BepInEx 5 without Barnyard | 1.1.0 | This page. Menu with **F11**, smoothing starts off. |
+| Barnyard client ([compuch.gg](https://compuch.gg)) | 1.4.3 | [`barnyard/`](barnyard/README.md). Settings on Barnyard's Mods page, smoothing starts on. |
+
+Use only one of them. Each needs its own setup: the plain version does not run in the Barnyard client, and the Barnyard version does not load without it. Both smooth the camera, players and arrows and leave gameplay as in vanilla.
+
 ## Install
 
 1. Close UCH.
